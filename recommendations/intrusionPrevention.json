@@ -1,0 +1,70 @@
+{
+  "module": "intrusionPrevention",
+  "display_name": "Intrusion Prevention (IPS)",
+  "description": "Intrusion Prevention System module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "ips_state",
+      "description": "IPS module must be enabled",
+      "severity": "critical",
+      "source": "computer",
+      "field_path": "intrusionPrevention.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "ips_module_status",
+      "description": "IPS module must be in active status",
+      "severity": "critical",
+      "source": "computer",
+      "field_path": "intrusionPrevention.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "ips_prevent_mode",
+      "description": "IPS should operate in Prevent mode (not Detect only)",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "intrusionPrevention.behavior",
+      "expected": "prevent",
+      "operator": "contains"
+    },
+    {
+      "id": "ips_tls_inbound",
+      "description": "TLS inbound traffic inspection should be enabled",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "intrusionPrevention.tlsInspection.inspectInboundTraffic",
+      "expected": "true",
+      "operator": "eq"
+    },
+    {
+      "id": "ips_tls_outbound",
+      "description": "TLS outbound traffic inspection should be enabled",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "intrusionPrevention.tlsInspection.inspectOutboundTraffic",
+      "expected": "true",
+      "operator": "eq"
+    },
+    {
+      "id": "ips_rules_assigned",
+      "description": "IPS rules should be assigned to the computer",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "intrusionPrevention.ruleIDs",
+      "expected": "",
+      "operator": "nonempty"
+    },
+    {
+      "id": "ips_recommendation_scan",
+      "description": "IPS recommendation scan should have been run",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "intrusionPrevention.lastRecommendationScanDate",
+      "expected": "",
+      "operator": "nonempty"
+    }
+  ]
+}

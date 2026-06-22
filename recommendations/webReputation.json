@@ -1,0 +1,34 @@
+{
+  "module": "webReputation",
+  "display_name": "Web Reputation",
+  "description": "Web Reputation module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "wr_state",
+      "description": "Web Reputation module must be enabled",
+      "severity": "critical",
+      "source": "computer",
+      "field_path": "webReputation.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "wr_module_status",
+      "description": "Web Reputation module must be in active status",
+      "severity": "critical",
+      "source": "computer",
+      "field_path": "webReputation.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "wr_security_level",
+      "description": "Web Reputation security level should be set to High",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "webReputation.securityLevel",
+      "expected": "high",
+      "operator": "eq"
+    }
+  ]
+}

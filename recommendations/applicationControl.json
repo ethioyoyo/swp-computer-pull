@@ -1,0 +1,34 @@
+{
+  "module": "applicationControl",
+  "display_name": "Application Control",
+  "description": "Application Control module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "ac_state",
+      "description": "Application Control module should be enabled",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "applicationControl.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "ac_module_status",
+      "description": "Application Control module should be in active status",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "applicationControl.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "ac_enforcement_mode",
+      "description": "Application Control should be in Enforcement (Block) mode — not Detection only",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "applicationControl.blockUnrecognizedSoftware",
+      "expected": "true",
+      "operator": "eq"
+    }
+  ]
+}
