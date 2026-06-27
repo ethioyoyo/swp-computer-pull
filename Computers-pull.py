@@ -1,10 +1,15 @@
+
+
 import json
 import os
 import requests
 from collections import defaultdict
 from datetime import datetime
 
+
+
 BASE_URL = 'https://app.deepsecurity.trendmicro.com/api'
+# API KEY NEEDS TO BE IMPORTED AS A VAR ENV
 API_KEY  = '8BEC6851-96F0-D7D3-5002-C1062BC9E89C:CB77AF3B-16F2-F519-1E61-AFF9B2B2CF46:qKhC1TxhgCVVze6qISiL2oJq1f9GcEz+KJH2iBVUVBE='
 
 HEADERS = {
@@ -19,6 +24,19 @@ REC_DIR       = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'recomm
 _am_config_cache = {}
 
 SEVERITY_ORDER = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
+
+# Maps compliance display_name → section ID used by the filter checkboxes
+MODULE_SEC_MAP = {
+    'Anti-Malware':             'sec-am',
+    'Activity Monitoring':      'sec-act',
+    'Web Reputation':           'sec-wr',
+    'Device Control':           'sec-dc',
+    'Application Control':      'sec-ac',
+    'Integrity Monitoring':     'sec-im',
+    'Log Inspection':           'sec-li',
+    'Firewall':                 'sec-fw',
+    'Intrusion Prevention (IPS)': 'sec-ips',
+}
 
 
 # ── Recommendation loader ─────────────────────────────────────────────────────
@@ -189,7 +207,7 @@ def analyze(computers, checks):
     am_realtime        = bucket()
     am_scheduled       = bucket()
     am_manual          = bucket()
-    am_smartscan       = bucket()
+    am_realtime_compliant = bucket()
     am_exclusions      = bucket()
 
     act_enabled        = bucket()
@@ -241,10 +259,44 @@ def analyze(computers, checks):
             if rt_id:
                 rt_cfg = get_am_config(rt_id)
                 add(am_realtime, c, {'config': rt_cfg.get('name', str(rt_id))})
-                if rt_cfg.get('scanType', '').lower() == 'smart-scan' or rt_cfg.get('smartScanEnabled'):
-                    add(am_smartscan, c)
-                if has_exclusions(rt_cfg):
-                    add(am_exclusions, c)
+                rt_cfg_json = rt_cfg.get('realTimeScan')
+ #               print(rt_cfg.get('documentExploitProtectionEnabled'))
+                if rt_cfg.get('realTimeScan') == 'read-write':
+                    add(am_realtime_compliant, c)
+                # ── Exclusion list counts ─────────────────────────────────────
+                exc_dir_items, exc_file_items, exc_ext_items = [], [], []
+
+                dir_list_id = rt_cfg.get('excludedDirectoryListID')
+                if dir_list_id:
+                    r_dir = requests.get(f'{BASE_URL}/directorylists/{dir_list_id}', headers=HEADERS)
+                    if r_dir.ok:
+                        exc_dir_items = r_dir.json().get('items', [])
+
+                file_list_id = rt_cfg.get('excludedFileListID')
+                if file_list_id:
+                    r_file = requests.get(f'{BASE_URL}/filelists/{file_list_id}', headers=HEADERS)
+                    if r_file.ok:
+                        exc_file_items = r_file.json().get('items', [])
+
+                ext_list_id = rt_cfg.get('excludedFileExtensionListID')
+                if ext_list_id:
+                    r_ext = requests.get(f'{BASE_URL}/fileextensionlists/{ext_list_id}', headers=HEADERS)
+                    if r_ext.ok:
+                        exc_ext_items = r_ext.json().get('items', [])
+
+                exc_total = len(exc_dir_items) + len(exc_file_items) + len(exc_ext_items)
+                exc_warning = exc_total > 100
+                if exc_total > 0:
+                    add(am_exclusions, c, {
+                        'exc_dir_count':   len(exc_dir_items),
+                        'exc_file_count':  len(exc_file_items),
+                        'exc_ext_count':   len(exc_ext_items),
+                        'exc_total':       exc_total,
+                        'exc_warning':     exc_warning,
+                        'exc_dirs':        exc_dir_items,
+                        'exc_files':       exc_file_items,
+                        'exc_extensions':  exc_ext_items,
+                    })
             if sched_id:
                 sched_cfg = get_am_config(sched_id)
                 add(am_scheduled, c, {'config': sched_cfg.get('name', str(sched_id))})
@@ -311,21 +363,21 @@ def analyze(computers, checks):
 
         # ── Intrusion Prevention ──────────────────────────────────────────────
         ips = c.get('intrusionPrevention') or {}
-        if ips.get('state') == 'on':
+        if ips.get('state') == 'prevent' or ips.get('state') == 'detect':
             add(ips_enabled, c)
+            state    = ips.get('state')
             behavior = ips.get('behavior', '').lower()
             mode     = ips.get('recommendationScanMode', ips.get('mode', '')).lower()
-            if 'prevent' in behavior or 'prevent' in mode:
+            if 'prevent' in state:
                 add(ips_prevent, c)
-            elif 'detect' in behavior or 'detect' in mode:
+            elif 'detect' in state:
                 add(ips_detect, c)
-            tls = ips.get('tlsInspection') or {}
-            if tls.get('inspectInboundTraffic') or tls.get('inboundEnabled'):
+            tls = c.get('computerSettings') or {}
+            if (tls.get('intrusionPreventionSettingInspectInboundTlsTrafficEnabled') or {}).get('value') == 'true':
                 add(ips_tls_in, c)
-            if tls.get('inspectOutboundTraffic') or tls.get('outboundEnabled'):
+            if (tls.get('intrusionPreventionSettingInspectOutboundTlsTrafficEnabled') or {}).get('value') == 'true':
                 add(ips_tls_out, c)
-            if ips.get('lastRecommendationScanDate') or \
-               ips.get('recommendationScanMode', '') not in ('', 'off', None):
+            if (tls.get('intrusionPreventionSettingAutoApplyRecommendationsEnabled') or {}).get('value') == 'Yes':
                 add(ips_recs, c)
 
         # ── Compliance health check ───────────────────────────────────────────
@@ -356,7 +408,7 @@ def analyze(computers, checks):
     return {
         'total': total,
         'am':  {'enabled': am_enabled, 'realtime': am_realtime, 'scheduled': am_scheduled,
-                'manual': am_manual, 'smartscan': am_smartscan, 'exclusions': am_exclusions},
+                'manual': am_manual, 'smartscan': am_realtime_compliant, 'exclusions': am_exclusions},
         'act': {'enabled': act_enabled, 'detection': act_detection},
         'wr':  {'enabled': wr_enabled, 'security_levels': dict(wr_security_levels)},
         'dc':  {'enabled': dc_enabled},
@@ -392,9 +444,10 @@ def stat_card(label, metric_key, count, total, color):
       </div>'''
 
 
-def section(title, icon, color, cards_html, extra_html=''):
+def section(title, icon, color, cards_html, extra_html='', section_id=''):
+    id_attr = f' id="{section_id}"' if section_id else ''
     return f'''
-    <div class="section" style="border-top:4px solid {color}">
+    <div class="section"{id_attr} style="border-top:4px solid {color}">
       <h2>{icon} {title}</h2>
       <div class="cards">{cards_html}</div>
       {extra_html}
@@ -430,9 +483,9 @@ def score_bg(score):
 
 def grade(score):
     if score >= 90: return 'A'
-    if score >= 80: return 'B'
-    if score >= 70: return 'C'
-    if score >= 60: return 'D'
+    if score >= 85: return 'B'
+    if score >= 65: return 'C'
+    if score >= 50: return 'D'
     return 'F'
 
 
@@ -455,11 +508,12 @@ def build_compliance_section(compliance, total):
     # Per-module mini cards
     mod_cards = ''
     for mod, mv in sorted(by_mod.items()):
-        bg = score_bg(mv['score'])
-        fg = score_color(mv['score'])
+        bg    = score_bg(mv['score'])
+        fg    = score_color(mv['score'])
         bar_w = f"{mv['score']}%"
+        sec   = MODULE_SEC_MAP.get(mod, '')
         mod_cards += f'''
-        <div class="hc-mod-card">
+        <div class="hc-mod-card" data-sec="{sec}">
           <div class="hc-mod-name">{mod}</div>
           <div class="hc-bar-wrap"><div class="hc-bar" style="width:{bar_w};background:{fg}"></div></div>
           <div class="hc-mod-pct" style="color:{fg}">{mv["score"]}% &nbsp;<span style="font-weight:400;color:#888">({mv["passed"]}/{mv["total"]} checks)</span></div>
@@ -480,17 +534,18 @@ def build_compliance_section(compliance, total):
         count    = len(fail_list)
         pct_val  = f'{count/total*100:.1f}%' if total else '0%'
         sev_cls  = f'sev-{sev}'
+        sec      = MODULE_SEC_MAP.get(mod_name, '')
         # Collapse detail rows
         detail_rows = ''.join(
-            f'<tr class="fail-detail"><td></td><td style="padding-left:24px;color:#555">{e["hostname"]}</td>'
+            f'<tr class="fail-detail" data-sec="{sec}"><td></td><td style="padding-left:24px;color:#555">{e["hostname"]}</td>'
             f'<td style="color:#555">{e["ip"]}</td>'
             f'<td style="color:#555">{e["platform"]}</td>'
             f'<td style="color:#c0392b">{e["actual"]}</td><td></td><td></td></tr>'
             for e in fail_list[:20]  # cap at 20 rows per check for readability
         )
-        more = f'<tr class="fail-detail"><td colspan="7" style="padding-left:24px;color:#aaa;font-style:italic">…and {count-20} more</td></tr>' if count > 20 else ''
+        more = f'<tr class="fail-detail" data-sec="{sec}"><td colspan="7" style="padding-left:24px;color:#aaa;font-style:italic">…and {count-20} more</td></tr>' if count > 20 else ''
         table_rows += f'''
-        <tr class="fail-row" onclick="toggleDetail(this)">
+        <tr class="fail-row" data-sec="{sec}" onclick="toggleDetail(this)">
           <td><span class="sev-badge {sev_cls}">{sev}</span></td>
           <td>{mod_name}</td>
           <td>{desc}</td>
@@ -502,7 +557,7 @@ def build_compliance_section(compliance, total):
         {detail_rows}{more}'''
 
     return f'''
-    <div class="section" style="border-top:4px solid #2c3e50">
+    <div class="section" id="sec-compliance" style="border-top:4px solid #2c3e50">
       <h2>&#9989; Best Practice Health Check Compliance</h2>
 
       <div style="display:flex;align-items:center;gap:20px;margin-bottom:18px">
@@ -575,7 +630,7 @@ def build_html(stats):
         stat_card('Real-Time Scan',          'am_realtime',   n(am['realtime']),   total, '#2ecc71') +
         stat_card('Scheduled Scan',          'am_scheduled',  n(am['scheduled']),  total, '#16a085') +
         stat_card('Manual Scan',             'am_manual',     n(am['manual']),     total, '#1abc9c') +
-        stat_card('SmartScan Enabled',       'am_smartscan',  n(am['smartscan']),  total, '#2980b9') +
+        stat_card('Real-Time Scan Compliant', 'am_smartscan',  n(am['smartscan']),  total, '#2980b9') +
         stat_card('Devices with Exclusions', 'am_exclusions', n(am['exclusions']), total, '#e67e22')
     )
     act_cards = (
@@ -782,6 +837,58 @@ def build_html(stats):
       text-align: center; padding: 24px;
       font-size: .76rem; color: #bbb;
     }}
+
+    /* ── Module filter bar ── */
+    #filter-bar {{
+      background: #fff;
+      border-bottom: 1px solid #dde1e7;
+      padding: 12px 40px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 20px;
+    }}
+    #filter-bar .filter-label {{
+      font-size: .75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: #888;
+      margin-right: 6px;
+      white-space: nowrap;
+    }}
+    #filter-bar label {{
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: .82rem;
+      color: #2c3e50;
+      cursor: pointer;
+      padding: 4px 10px;
+      border: 1px solid #dde1e7;
+      border-radius: 20px;
+      background: #f8f9fb;
+      transition: background .12s, border-color .12s;
+      user-select: none;
+    }}
+    #filter-bar label:hover {{ background: #eef0f3; border-color: #c0c6cf; }}
+    #filter-bar input[type=checkbox]:checked + span {{ font-weight: 700; }}
+    #filter-bar label:has(input:checked) {{ background: #eaf4fb; border-color: #2980b9; }}
+    .filter-divider {{
+      width: 1px; height: 22px; background: #dde1e7; margin: 0 4px;
+    }}
+    #btn-all, #btn-none {{
+      font-size: .75rem;
+      padding: 4px 12px;
+      border-radius: 20px;
+      border: 1px solid #c0c6cf;
+      background: #f0f2f5;
+      cursor: pointer;
+      color: #555;
+      font-weight: 600;
+    }}
+    #btn-all:hover, #btn-none:hover {{ background: #dde1e7; }}
+    .section.hidden {{ display: none; }}
   </style>
 </head>
 <body>
@@ -804,19 +911,36 @@ def build_html(stats):
   <span>Intrusion Prevention: <strong>{n(ips['enabled'])}</strong></span>
 </div>
 
+<div id="filter-bar">
+  <span class="filter-label">&#128270; Show Modules:</span>
+  <button id="btn-all"  onclick="setAll(true)">All</button>
+  <button id="btn-none" onclick="setAll(false)">None</button>
+  <div class="filter-divider"></div>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-compliance'  ,this.checked)"><span>&#9989; Best Practice</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-am'          ,this.checked)"><span>&#129421; Anti-Malware</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-act'         ,this.checked)"><span>&#128270; Activity Monitoring</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-wr'          ,this.checked)"><span>&#127760; Web Reputation</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-dc'          ,this.checked)"><span>&#128229; Device Control</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-ac'          ,this.checked)"><span>&#128274; Application Control</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-im'          ,this.checked)"><span>&#9989; Integrity Monitoring</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-li'          ,this.checked)"><span>&#128203; Log Inspection</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-fw'          ,this.checked)"><span>&#128293; Firewall</span></label>
+  <label><input type="checkbox" checked onchange="toggleSection('sec-ips'         ,this.checked)"><span>&#128272; Intrusion Prevention</span></label>
+</div>
+
 <main>
   {compliance_html}
-  {section('Anti-Malware', '&#129421;', '#27ae60', am_cards)}
-  {section('Activity Monitoring', '&#128270;', '#8e44ad', act_cards)}
+  {section('Anti-Malware', '&#129421;', '#27ae60', am_cards, section_id='sec-am')}
+  {section('Activity Monitoring', '&#128270;', '#8e44ad', act_cards, section_id='sec-act')}
   {section('Web Reputation', '&#127760;', '#2980b9', wr_cards,
-      breakdown_table('Security Level Breakdown', wr['security_levels']))}
-  {section('Device Control', '&#128229;', '#d35400', dc_cards)}
+      breakdown_table('Security Level Breakdown', wr['security_levels']), section_id='sec-wr')}
+  {section('Device Control', '&#128229;', '#d35400', dc_cards, section_id='sec-dc')}
   {section('Application Control', '&#128274;', '#c0392b', ac_cards,
-      breakdown_table('Enforcement Mode Breakdown', ac['modes']))}
-  {section('Integrity Monitoring', '&#9989;', '#16a085', im_cards)}
-  {section('Log Inspection', '&#128203;', '#6c3483', li_cards)}
-  {section('Firewall', '&#128293;', '#e74c3c', fw_cards)}
-  {section('Intrusion Prevention', '&#128272;', '#2c3e50', ips_cards)}
+      breakdown_table('Enforcement Mode Breakdown', ac['modes']), section_id='sec-ac')}
+  {section('Integrity Monitoring', '&#9989;', '#16a085', im_cards, section_id='sec-im')}
+  {section('Log Inspection', '&#128203;', '#6c3483', li_cards, section_id='sec-li')}
+  {section('Firewall', '&#128293;', '#e74c3c', fw_cards, section_id='sec-fw')}
+  {section('Intrusion Prevention', '&#128272;', '#2c3e50', ips_cards, section_id='sec-ips')}
 </main>
 
 <footer>Trend Micro Deep Security &mdash; Automated Health Check &mdash; {now}</footer>
@@ -897,6 +1021,27 @@ function closeModal() {{
 }}
 function closeOnBg(e) {{
   if (e.target === document.getElementById('modal-overlay')) closeModal();
+}}
+
+// ── Module filter ──
+function toggleSection(id, show) {{
+  // Toggle the full module section card
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('hidden', !show);
+
+  // Toggle matching rows/cards inside the Best Practice compliance section
+  document.querySelectorAll(`[data-sec="${{id}}"]`).forEach(node => {{
+    node.style.display = show ? '' : 'none';
+  }});
+}}
+
+function setAll(show) {{
+  const checkboxes = document.querySelectorAll('#filter-bar input[type=checkbox]');
+  checkboxes.forEach(cb => {{
+    cb.checked = show;
+    const sectionId = cb.getAttribute('onchange').match(/'([^']+)'/)[1];
+    toggleSection(sectionId, show);
+  }});
 }}
 
 // Toggle compliance fail-detail rows
