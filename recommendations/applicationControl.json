@@ -23,7 +23,7 @@
     },
     {
       "id": "ac_enforcement_mode",
-      "description": "Application Control should be in Enforcement (Block) mode — not Detection only",
+      "description": "Application Control recommended in Enforcement (Block) mode — not Detection only",
       "severity": "medium",
       "source": "computer",
       "field_path": "applicationControl.blockUnrecognizedSoftware",

@@ -9,8 +9,8 @@
       "severity": "critical",
       "source": "computer",
       "field_path": "intrusionPrevention.state",
-      "expected": "on",
-      "operator": "eq"
+      "expected": "prevent",
+      "operator": "contains"
     },
     {
       "id": "ips_module_status",
@@ -26,8 +26,8 @@
       "description": "IPS should operate in Prevent mode (not Detect only)",
       "severity": "high",
       "source": "computer",
-      "field_path": "intrusionPrevention.behavior",
-      "expected": "prevent",
+      "field_path": "intrusionPrevention.state",
+      "expected": "detect",
       "operator": "contains"
     },
     {
@@ -35,7 +35,7 @@
       "description": "TLS inbound traffic inspection should be enabled",
       "severity": "high",
       "source": "computer",
-      "field_path": "intrusionPrevention.tlsInspection.inspectInboundTraffic",
+      "field_path": "computerSettings.intrusionPreventionSettingInspectInboundTlsTrafficEnabled.value",
       "expected": "true",
       "operator": "eq"
     },
@@ -44,7 +44,7 @@
       "description": "TLS outbound traffic inspection should be enabled",
       "severity": "high",
       "source": "computer",
-      "field_path": "intrusionPrevention.tlsInspection.inspectOutboundTraffic",
+      "field_path": "computerSettings.intrusionPreventionSettingInspectOutboundTlsTrafficEnabled.value",
       "expected": "true",
       "operator": "eq"
     },
