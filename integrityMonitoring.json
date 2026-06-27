@@ -1,0 +1,43 @@
+{
+  "module": "integrityMonitoring",
+  "display_name": "Integrity Monitoring",
+  "description": "Integrity Monitoring module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "im_state",
+      "description": "Integrity Monitoring module should be enabled",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "integrityMonitoring.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "im_module_status",
+      "description": "Integrity Monitoring module should be in active status",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "integrityMonitoring.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "im_realtime_enabled",
+      "description": "Real-time integrity monitoring should be enabled",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "integrityMonitoring.realTimeScanEnabled",
+      "expected": "true",
+      "operator": "eq"
+    },
+    {
+      "id": "im_rules_assigned",
+      "description": "Integrity Monitoring rules should be assigned to the computer",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "integrityMonitoring.ruleIDs",
+      "expected": "",
+      "operator": "nonempty"
+    }
+  ]
+}

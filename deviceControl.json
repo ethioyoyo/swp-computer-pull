@@ -1,0 +1,25 @@
+{
+  "module": "deviceControl",
+  "display_name": "Device Control",
+  "description": "Device Control module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "dc_state",
+      "description": "Device Control module should be enabled",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "deviceControl.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "dc_module_status",
+      "description": "Device Control module should be in active status",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "deviceControl.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    }
+  ]
+}

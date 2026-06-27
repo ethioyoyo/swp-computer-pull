@@ -1,0 +1,43 @@
+{
+  "module": "logInspection",
+  "display_name": "Log Inspection",
+  "description": "Log Inspection module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "li_state",
+      "description": "Log Inspection module should be enabled",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "logInspection.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "li_module_status",
+      "description": "Log Inspection module should be in active status",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "logInspection.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "li_rules_assigned",
+      "description": "Log Inspection rules should be assigned to the computer",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "logInspection.ruleIDs",
+      "expected": "",
+      "operator": "nonempty"
+    },
+    {
+      "id": "li_recommendation_scan",
+      "description": "Log Inspection recommendation scan should have been run",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "logInspection.lastRecommendationScanDate",
+      "expected": "",
+      "operator": "nonempty"
+    }
+  ]
+}

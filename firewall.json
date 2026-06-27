@@ -1,0 +1,43 @@
+{
+  "module": "firewall",
+  "display_name": "Firewall",
+  "description": "Firewall module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "fw_state",
+      "description": "Firewall module must be enabled",
+      "severity": "critical",
+      "source": "computer",
+      "field_path": "firewall.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "fw_module_status",
+      "description": "Firewall module must be in active status",
+      "severity": "critical",
+      "source": "computer",
+      "field_path": "firewall.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "fw_rules_assigned",
+      "description": "Firewall rules should be assigned to the computer",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "firewall.ruleIDs",
+      "expected": "",
+      "operator": "nonempty"
+    },
+    {
+      "id": "fw_stateful_config",
+      "description": "A stateful configuration should be applied to the firewall",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "firewall.globalStatefulConfigurationID",
+      "expected": "0",
+      "operator": "ne"
+    }
+  ]
+}

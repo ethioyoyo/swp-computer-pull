@@ -1,0 +1,34 @@
+{
+  "module": "activityMonitoring",
+  "display_name": "Activity Monitoring",
+  "description": "Activity Monitoring module health checks for Trend Micro Deep Security computers.",
+  "checks": [
+    {
+      "id": "act_state",
+      "description": "Activity Monitoring module should be enabled",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "activityMonitoring.state",
+      "expected": "on",
+      "operator": "eq"
+    },
+    {
+      "id": "act_module_status",
+      "description": "Activity Monitoring module should be in active status",
+      "severity": "high",
+      "source": "computer",
+      "field_path": "activityMonitoring.moduleStatus.agentStatus",
+      "expected": "active",
+      "operator": "eq"
+    },
+    {
+      "id": "act_not_detection_only",
+      "description": "Activity Monitoring should not be in Detection-only mode",
+      "severity": "medium",
+      "source": "computer",
+      "field_path": "activityMonitoring.detectionModeEnabled",
+      "expected": "true",
+      "operator": "ne"
+    }
+  ]
+}
